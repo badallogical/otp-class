@@ -2,6 +2,7 @@ package com.harekrishna.otpClasses.data.sources.db.dao
 
 import androidx.room.*
 import com.harekrishna.otpClasses.data.models.UserEntity
+import com.harekrishna.otpClasses.domain.model.UserSummary
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -36,6 +37,9 @@ interface UserEntityDao {
 
     @Query("SELECT * FROM `user` WHERE id = :id LIMIT 1")
     fun getUserById(id: String): Flow<UserEntity>
+
+    @Query("SELECT id as uid, name, phone FROM `user` WHERE id = :id LIMIT 1")
+    fun getUserSummaryById(id: String) : Flow<UserSummary>
 
     @Query("SELECT * FROM `user` WHERE id = :id LIMIT 1")
     fun observeCurrentUser(id: String): Flow<UserEntity>

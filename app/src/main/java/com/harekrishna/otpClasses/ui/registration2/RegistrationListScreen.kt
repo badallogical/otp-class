@@ -94,21 +94,20 @@ fun RegistrationListScreen(
                 )
             }
 
-            uiState.groups.forEachIndexed { groupIndex, group ->
-                item {
-                    Text(
-                        text = group.sectionTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
-                    )
-                }
+            item {
+                Text(
+                    text = "Recent Registrations",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+                )
 
-                itemsIndexed(group.entries) { entryIndex, entry ->
-                    RegistrationRow(entry = entry)
+                uiState.entries.forEach { entry ->
+                        RegistrationRow(entry = entry)
                 }
             }
+
         }
     }
 }
@@ -493,25 +492,18 @@ private fun RegistrationRowContent(entry: RegistrationEntry) {
 
 private fun dummyUiState(showLeaderboard: Boolean = false) = RegistrationListUiState(
     todayCount = 14,
-    facilitatorInitials = listOf("AS", "PS", "RK"),
-    extraFacilitatorCount = 3,
     rankings = listOf(
         RankingEntry(1, "Amit Sharma", 6),
         RankingEntry(2, "Priya Singh", 4),
         RankingEntry(3, "Rohit Kumar", 2),
         RankingEntry(4, "Neha Gupta", 2)
     ),
-    groups = listOf(
-        RegistrationGroup(
-            sectionTitle = "All Registration",
-            entries = listOf(
+    entries =  listOf(
                 RegistrationEntry("Sun, Jun 28, 2026", 6),
                 RegistrationEntry("Sun, Jun 21, 2026", 5),
                 RegistrationEntry("Sun, Jun 14, 2026", 2),
                 RegistrationEntry("Sun, May 31, 2026", 8)
-            )
-        )
-    ),
+            ),
     showLeaderboard = showLeaderboard
 )
 

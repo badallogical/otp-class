@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,15 +30,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.TempleHindu
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +71,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -84,6 +93,18 @@ import com.harekrishna.otpClasses.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @Composable
 fun RegistrationFormScreen(
@@ -215,6 +236,13 @@ private fun RegistrationScreenContent(
 
             item {
                 PhotoPicker(photoUri = uiState.photoUri, onPhotoChange = onPhotoChange)
+            }
+
+            item {
+                var selected by remember { mutableStateOf(RegistrationEvent.TEMPLE_REGISTRATION) }
+                LabeledField("Event") {
+                    EventSelector(selected = selected, onSelected = { selected = it  })
+                }
             }
 
             item {
@@ -775,6 +803,206 @@ private val previewNewStudentState = RegistrationUiState(
     phone = "+91 91234 56789",
     phoneCheckStatus = PhoneCheckStatus.NEW
 )
+
+
+
+@Composable
+private fun EventSelector(
+    selected: RegistrationEvent,
+    onSelected: (RegistrationEvent) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val events = RegistrationEvent.entries
+    val pagerState = rememberPagerState(initialPage = selected.ordinal) { events.size }
+    val scope = rememberCoroutineScope()
+    val currentOnSelected by rememberUpdatedState(onSelected)
+
+    // Swipe or arrow -> update the selected event
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .drop(1)
+            .collect { currentOnSelected(events[it]) }
+    }
+
+    // State change (e.g. form reset) -> move the pager
+    LaunchedEffect(selected) {
+        if (pagerState.currentPage != selected.ordinal) {
+            pagerState.animateScrollToPage(selected.ordinal)
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+                enabled = pagerState.currentPage > 0
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Previous event",
+                    // Left arrow
+                    tint = colors.primary.copy(alpha = if (pagerState.currentPage > 0) 1f else 0.35f) )
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f)
+            ) { page ->
+                val event = events[page]
+                val icon = when (event) {
+                    RegistrationEvent.TEMPLE_REGISTRATION -> Icons.Default.TempleHindu
+                    RegistrationEvent.BOOK_DISTRIBUTION -> Icons.AutoMirrored.Filled.MenuBook
+                    RegistrationEvent.SANKIRTAN -> Icons.Default.MusicNote
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = event.label,
+                        color = colors.onSurface,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+                enabled = pagerState.currentPage < events.lastIndex
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next event",
+                    // Right arrow
+                    tint = colors.primary.copy(alpha = if (pagerState.currentPage < events.lastIndex) 1f else 0.35f) )
+            }
+        }
+
+//        Row(
+//            modifier = Modifier.padding(top = 8.dp),
+//            horizontalArrangement = Arrangement.spacedBy(6.dp)
+//        ) {
+//            repeat(events.size) { index ->
+//                Box(
+//                    Modifier
+//                        .size(6.dp)
+//                        .clip(CircleShape)
+//                        .background(if (index == pagerState.currentPage) colors.primary else colors.outlineVariant)
+//                )
+//            }
+//        }
+    }
+}
+
+//@Composable
+//private fun EventSelector(
+//    selected: RegistrationEvent,
+//    onSelected: (RegistrationEvent) -> Unit
+//) {
+//    val colors = MaterialTheme.colorScheme
+//
+//    Row(
+//        modifier = Modifier
+//            .fillMaxWidth()
+//            .clip(RoundedCornerShape(18.dp))
+//            .background(colors.surface)
+//            .border(1.dp, colors.outlineVariant, RoundedCornerShape(18.dp))
+//            .padding(5.dp)
+//            .selectableGroup(),
+//        horizontalArrangement = Arrangement.spacedBy(4.dp)
+//    ) {
+//        RegistrationEvent.entries.forEach { event ->
+//            val isSelected = event == selected
+//            val icon = when (event) {
+//                RegistrationEvent.TEMPLE_REGISTRATION -> Icons.Default.TempleHindu
+//                RegistrationEvent.BOOK_DISTRIBUTION -> Icons.AutoMirrored.Filled.MenuBook
+//                RegistrationEvent.SANKIRTAN -> Icons.Default.MusicNote
+//            }
+//            val background by animateColorAsState(
+//                targetValue = if (isSelected) colors.primary else Color.Transparent,
+//                label = "event-background"
+//            )
+//            val content by animateColorAsState(
+//                targetValue = if (isSelected) colors.onPrimary else colors.onSurfaceVariant,
+//                label = "event-content"
+//            )
+//
+//            Column(
+//                modifier = Modifier
+//                    .weight(1f)
+//                    .heightIn(min = 72.dp)
+//                    .clip(RoundedCornerShape(14.dp))
+//                    .background(background)
+//                    .selectable(
+//                        selected = isSelected,
+//                        onClick = { onSelected(event) },
+//                        role = Role.RadioButton
+//                    )
+//                    .padding(horizontal = 4.dp, vertical = 10.dp),
+//                horizontalAlignment = Alignment.CenterHorizontally,
+//                verticalArrangement = Arrangement.Center
+//            ) {
+//                Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+//                Spacer(Modifier.height(6.dp))
+//                Text(
+//                    text = event.label.replace(" ", "\n"),
+//                    color = content,
+//                    fontSize = 11.5.sp,
+//                    lineHeight = 14.sp,
+//                    fontWeight = FontWeight.Bold,
+//                    textAlign = TextAlign.Center
+//                )
+//            }
+//        }
+//    }
+//}
+
+
+@Composable
+private fun EventSelectorPreviewContent(initial: RegistrationEvent) {
+    var selected by remember { mutableStateOf(initial) }
+
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(20.dp)) {
+            LabeledField("Event") {
+                EventSelector(selected = selected, onSelected = { selected = it })
+            }
+        }
+    }
+}
+
+@Preview(name = "Event Selector (Light)", widthDp = 360)
+@Composable
+private fun EventSelectorPreviewLight() {
+    Otp_class_appTheme(themeMode = ThemeMode.LIGHT) {
+        EventSelectorPreviewContent(RegistrationEvent.TEMPLE_REGISTRATION)
+    }
+}
+
+@Preview(
+    name = "Event Selector (Dark)",
+    widthDp = 360,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun EventSelectorPreviewDark() {
+    Otp_class_appTheme(themeMode = ThemeMode.DARK) {
+        EventSelectorPreviewContent(RegistrationEvent.BOOK_DISTRIBUTION)
+    }
+}
 
 @Preview(showBackground = true, name = "Registration — Empty (Light)")
 @Composable

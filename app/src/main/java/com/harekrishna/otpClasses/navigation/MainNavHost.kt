@@ -18,6 +18,7 @@ import com.harekrishna.otpClasses.ui.events.HarinaanApp
 import com.harekrishna.otpClasses.ui.followup.FollowUpScreen
 import com.harekrishna.otpClasses.ui.login.LoginScreen
 import com.harekrishna.otpClasses.ui.registeration.CallingListScreen
+import com.harekrishna.otpClasses.ui.registeration.RegistrationScreen
 import com.harekrishna.otpClasses.ui.registration2.RegistrationFormScreen
 import com.harekrishna.otpClasses.ui.registration2.RegistrationListScreen
 import com.harekrishna.otpClasses.ui.screens.AttendanceScreen
@@ -68,7 +69,7 @@ fun MainNavHost(
         composable("dashboard") { DashboardScreen(navController) }
         composable("settings") { SettingsScreen(navController) }
         composable("about") { AboutScreen() }
-        composable("registration") { RegistrationListScreen( { navController.navigate("form")})  }
+        composable("registration") { RegistrationScreen(  navController)  }
         composable("events") { EventsScreen(navController) }
         composable("harinaam_list") { HarinaanApp() }
         composable("harinaam_form") { HarinaamFormScreen(navController) }

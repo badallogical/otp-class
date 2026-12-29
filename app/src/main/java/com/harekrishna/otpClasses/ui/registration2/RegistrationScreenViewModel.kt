@@ -6,13 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
 import com.harekrishna.otpClasses.MyApplication.Companion.toCamelCase
 import com.harekrishna.otpClasses.data.sources.repos.MessageType
+import com.harekrishna.otpClasses.data.sources.repos.UserProfileRepository
+import com.harekrishna.otpClasses.data.sources.repos.UserRepository
 import com.harekrishna.otpClasses.domain.PrepareWhatsappMessageUseCase
 import com.harekrishna.otpClasses.domain.model.InterestLevel
 import com.harekrishna.otpClasses.domain.model.Student
 import com.harekrishna.otpClasses.domain.model.StudentCategory
 import com.harekrishna.otpClasses.domain.model.StudentStatus
 import com.harekrishna.otpClasses.domain.repository.RegistrationRepository
-import com.harekrishna.otpClasses.sendWhatsappMesssage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -20,11 +21,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+
+
+enum class RegistrationEvent(val label: String) {
+    TEMPLE_REGISTRATION("Temple Registration"),
+    BOOK_DISTRIBUTION("Book Distribution"),
+    SANKIRTAN("Sankirtan")
+}
 
 enum class PhoneCheckStatus {
     IDLE,
@@ -48,6 +58,10 @@ data class RegistrationUiState(
     val occupation: String = "Student",
     val category: StudentCategory = StudentCategory.YOUTH,
     val interestLevel: InterestLevel = InterestLevel.MEDIUM,
+    // inside the RegistrationUiState data class
+    val event: RegistrationEvent = RegistrationEvent.TEMPLE_REGISTRATION,
+
+
 
     // Status & Flow controls
     val phoneCheckStatus: PhoneCheckStatus = PhoneCheckStatus.IDLE,
@@ -80,6 +94,7 @@ sealed class RegistrationUiEvent {
 @HiltViewModel
 class RegistrationScreenViewModel @Inject constructor(
     private val prepareWhatsappMessageUseCase: PrepareWhatsappMessageUseCase,
+    private val userRepository: UserRepository,
     private val repository: RegistrationRepository
 ) : ViewModel() {
 
@@ -104,6 +119,11 @@ class RegistrationScreenViewModel @Inject constructor(
     fun onOccupationChange(v: String) = update { it.copy(occupation = v) }
     fun onCategoryChange(v: StudentCategory) = update { it.copy(category = v) }
     fun onInterestLevelChange(v: InterestLevel) = update { it.copy(interestLevel = v) }
+
+    // inside RegistrationScreenViewModel (use your own StateFlow name if it differs)
+    fun onEventChange(event: RegistrationEvent) {
+        _uiState.update { it.copy(event = event) }
+    }
 
     fun onPhoneChange(v: String) {
         phoneCheckJob?.cancel()
@@ -186,15 +206,6 @@ class RegistrationScreenViewModel @Inject constructor(
         }
     }
 
-    suspend fun getWhatsAppMessage(
-        phoneNumber: String,
-        type : MessageType
-    ) : String {
-
-        return prepareWhatsappMessageUseCase(phoneNumber, MessageType.WELCOME)
-
-    }
-
     fun onCancelSendingDialog() {
         update {
             it.copy(
@@ -219,6 +230,8 @@ class RegistrationScreenViewModel @Inject constructor(
         viewModelScope.launch {
             // Set loading state and get the latest state snapshot safely
             val currentState = _uiState.updateAndGet { it.copy(isSubmitting = true) }
+            val currentUserSummary = userRepository.getUserSummary().firstOrNull()
+
 
             if (currentState.isExistingStudent) {
                 submitExistingStudentUpdate(
@@ -234,7 +247,9 @@ class RegistrationScreenViewModel @Inject constructor(
                     education = currentState.education.trim().ifEmpty { null }?.toCamelCase(),
                     occupation = currentState.occupation.trim().ifEmpty { null }?.toCamelCase(),
                     category = currentState.category,
+                    registeredBy = currentUserSummary,
                     interestLevel = currentState.interestLevel,
+                    firstJoinedOn = Timestamp.now(),
                     status = StudentStatus.ACTIVE,
                     joinedOn = Timestamp.now(),
                     updatedAt = Timestamp.now(),
@@ -248,6 +263,8 @@ class RegistrationScreenViewModel @Inject constructor(
     private suspend fun submitExistingStudentUpdate(state: RegistrationUiState, isWhatsappVerified : Boolean = false ) {
         val studentId = state.existingStudentId ?: return
 
+        val currentUserSummary = userRepository.getUserSummary().firstOrNull()
+
         // Clean map representation for document update
         val updates = mapOf<String, Any?>(
             "name" to state.name.trim(),
@@ -256,11 +273,13 @@ class RegistrationScreenViewModel @Inject constructor(
             "occupation" to state.occupation.trim().ifEmpty { null },
             "category" to state.category.name,
             "interestLevel" to state.interestLevel.name,
+            "event" to state.event.name,
             "status" to StudentStatus.ACTIVE.name,
             "inactiveReason" to null,
             "updatedAt" to Timestamp.now(),
-            "rejoinedOn" to Timestamp.now(),
-            "isPhoneWhatsappVerified" to isWhatsappVerified
+            "joinedOn" to Timestamp.now(),
+            "isPhoneWhatsappVerified" to isWhatsappVerified,
+            "registeredBy" to currentUserSummary
         )
 
         repository.updateStudent(studentId, updates)
@@ -284,6 +303,7 @@ class RegistrationScreenViewModel @Inject constructor(
     }
 
     private suspend fun submitNewStudentRegistration(newStudent: Student) {
+
         repository.registerStudent(newStudent)
             .onSuccess { generatedId ->
                 update {

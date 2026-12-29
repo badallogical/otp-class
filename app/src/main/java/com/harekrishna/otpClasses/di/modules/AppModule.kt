@@ -15,6 +15,8 @@ import com.harekrishna.otpClasses.data.sources.repos.ConfigRepository
 import com.harekrishna.otpClasses.data.sources.repos.ConfigRepositoryImpl
 import com.harekrishna.otpClasses.data.sources.repos.UserProfileRepository
 import com.harekrishna.otpClasses.data.sources.repos.UserProfileRepositoryImpl
+import com.harekrishna.otpClasses.data.sources.repos.UserRepository
+import com.harekrishna.otpClasses.data.sources.repos.UserRepositoryImpl
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -57,6 +59,8 @@ object AppModule {
         firestore,
         auth
     )
+
+
 
     @Provides
     @Singleton

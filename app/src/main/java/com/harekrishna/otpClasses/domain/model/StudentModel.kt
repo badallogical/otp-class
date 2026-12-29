@@ -3,6 +3,7 @@ package com.harekrishna.otpClasses.domain.model
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.PropertyName
+import com.harekrishna.otpClasses.ui.registration2.RegistrationEvent
 
 /**
  * Main StudentProfile document model mapping `students/{studentId}`
@@ -28,11 +29,13 @@ data class Student(
     val category: StudentCategory = StudentCategory.YOUTH,
     val interestLevel: InterestLevel? = null,
 
+    val event: String = RegistrationEvent.TEMPLE_REGISTRATION.name,
+
     // StudentProfile Status
     val status: StudentStatus = StudentStatus.ACTIVE,
     val inactiveReason: String? = null,
-    val joinedOn: Timestamp? = null,
-    val rejoinedOn: Timestamp? = null,
+    val firstJoinedOn: Timestamp? = null,      // first joined as new
+    val joinedOn: Timestamp? = null,            // current Joining
 
     // Nested Objects
     val registeredBy: UserSummary? = null,
@@ -41,7 +44,7 @@ data class Student(
     val metrics: StudentMetrics? = null,
 
     // System / Sync Tracking
-    val updatedAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null,   // re-joined after in active or rejoined
     val syncStatus: SyncStatus? = null
 )
 
@@ -51,7 +54,8 @@ data class Student(
 
 data class UserSummary(
     val uid: String = "",
-    val name: String = ""
+    val name: String = "",
+    val phone: String = ""
 )
 
 data class RelocationDetails(
