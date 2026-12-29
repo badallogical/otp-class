@@ -81,7 +81,8 @@ class StudentRepository @Inject constructor(
     }
 
     suspend fun syncStudent(student: StudentDTO, updated: Boolean = false) {
-        ApiService.registerStudent(student, updated)
+        val response = ApiService.registerStudent(student, updated)
+        Log.d("API RESPONSE", response.body.toString())
     }
 
     // Get a studentProfile by phone as a Flow

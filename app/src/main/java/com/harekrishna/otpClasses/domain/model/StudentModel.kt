@@ -34,8 +34,8 @@ data class Student(
     // StudentProfile Status
     val status: StudentStatus = StudentStatus.ACTIVE,
     val inactiveReason: String? = null,
-    val firstJoinedOn: Timestamp? = null,      // first joined as new
-    val joinedOn: Timestamp? = null,            // current Joining
+    val firstJoinedOn: String = "NA",      // first joined as new
+    val joinedOn: String = "NA",            // current Joining
 
     // Nested Objects
     val registeredBy: UserSummary? = null,
@@ -44,7 +44,7 @@ data class Student(
     val metrics: StudentMetrics? = null,
 
     // System / Sync Tracking
-    val updatedAt: Timestamp? = null,   // re-joined after in active or rejoined
+    val updatedAt: String = "NA",   // re-joined after in active or rejoined
     val syncStatus: SyncStatus? = null
 )
 

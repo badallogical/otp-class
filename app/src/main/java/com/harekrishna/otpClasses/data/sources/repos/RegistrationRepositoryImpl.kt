@@ -26,8 +26,8 @@ class RegistrationRepositoryImpl @Inject constructor(
         // Stamp updatedAt automatically if missing
         val studentData = student.copy(
             id = documentRef.id,
-            joinedOn = student.joinedOn ?: Timestamp.now(),
-            updatedAt = Timestamp.now()
+            joinedOn = student.joinedOn,
+            updatedAt = Timestamp.now().toString()
         )
 
         documentRef.set(studentData).await()

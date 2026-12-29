@@ -18,7 +18,7 @@ import com.harekrishna.otpClasses.data.sources.db.dao.*
         SangkirtanStudentDTO::class,
         UserEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class StudentDatabase : RoomDatabase() {
@@ -40,7 +40,7 @@ abstract class StudentDatabase : RoomDatabase() {
                     klass = StudentDatabase::class.java,
                     name = "devotees"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { Instance = it }
             }
@@ -114,6 +114,14 @@ abstract class StudentDatabase : RoomDatabase() {
                         PRIMARY KEY(`id`)
                     )
                 """)
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE students ADD COLUMN _event TEXT NOT NULL DEFAULT 'Temple Registration'")
+                db.execSQL("ALTER TABLE students ADD COLUMN _category TEXT NOT NULL DEFAULT 'YOUTH'")
+                db.execSQL("ALTER TABLE students ADD COLUMN _interestLevel TEXT NOT NULL DEFAULT 'MEDIUM'")
             }
         }
     }

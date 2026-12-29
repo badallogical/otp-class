@@ -142,6 +142,7 @@ fun RegistrationFormScreen(
         onOccupationChange = viewModel::onOccupationChange,
         onCategoryChange = viewModel::onCategoryChange,
         onInterestLevelChange = viewModel::onInterestLevelChange,
+        onEventChange = viewModel::onEventChange,
         onSubmit = viewModel::onRegisterClick
     )
 
@@ -181,6 +182,7 @@ private fun RegistrationScreenContent(
     onOccupationChange: (String) -> Unit,
     onCategoryChange: (StudentCategory) -> Unit,
     onInterestLevelChange: (InterestLevel) -> Unit,
+    onEventChange : (RegistrationEvent) -> Unit,
     onSubmit: () -> Unit
 ) {
     Scaffold(
@@ -239,9 +241,8 @@ private fun RegistrationScreenContent(
             }
 
             item {
-                var selected by remember { mutableStateOf(RegistrationEvent.TEMPLE_REGISTRATION) }
                 LabeledField("Event") {
-                    EventSelector(selected = selected, onSelected = { selected = it  })
+                    EventSelector(selected = uiState.event, onSelected = onEventChange )
                 }
             }
 
@@ -1018,6 +1019,7 @@ private fun RegistrationScreenPreviewEmpty() {
             onOccupationChange = {},
             onCategoryChange = {},
             onInterestLevelChange = {},
+            onEventChange = {},
             onSubmit = {}
         )
     }
@@ -1037,6 +1039,7 @@ private fun RegistrationScreenPreviewExisting() {
             onOccupationChange = {},
             onCategoryChange = {},
             onInterestLevelChange = {},
+            onEventChange = {},
             onSubmit = {}
         )
     }
@@ -1060,6 +1063,7 @@ private fun RegistrationScreenPreviewNew() {
             onOccupationChange = {},
             onCategoryChange = {},
             onInterestLevelChange = {},
+            onEventChange = {},
             onSubmit = {}
         )
     }

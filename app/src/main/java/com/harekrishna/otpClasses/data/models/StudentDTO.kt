@@ -41,7 +41,19 @@ data class StudentDTO(
     val byDev: String? = null,
 
     val sync: Boolean = false,
-    val photoUri: String? = null
+    val photoUri: String? = null,
+
+    @ColumnInfo(name = "_event", defaultValue = "Temple Registration")
+    @SerializedName("Event")
+    val event: String = "Temple Registration",
+
+    @ColumnInfo(name = "_category", defaultValue = "YOUTH")
+    @SerializedName("Category")
+    val category: String = "YOUTH",
+
+    @ColumnInfo(name = "_interestLevel", defaultValue = "MEDIUM")
+    @SerializedName("InterestLevel")
+    val interestLevel: String = "MEDIUM"
 )
 
 

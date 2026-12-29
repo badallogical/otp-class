@@ -66,6 +66,11 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.androidx.compose.material3)
     ksp(libs.hilt.android.compiler)
+
+    // worker
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
     
     // >>> ADDED HILT COMPOSE RUNTIME <<<
     implementation(libs.androidx.hilt.navigation.compose)

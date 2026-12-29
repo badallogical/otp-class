@@ -9,6 +9,7 @@ import com.harekrishna.otpClasses.data.sources.repos.MessageType
 import com.harekrishna.otpClasses.data.sources.repos.UserProfileRepository
 import com.harekrishna.otpClasses.data.sources.repos.UserRepository
 import com.harekrishna.otpClasses.domain.PrepareWhatsappMessageUseCase
+import com.harekrishna.otpClasses.domain.RegistrationBackup
 import com.harekrishna.otpClasses.domain.model.InterestLevel
 import com.harekrishna.otpClasses.domain.model.Student
 import com.harekrishna.otpClasses.domain.model.StudentCategory
@@ -26,8 +27,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
-
+import kotlin.coroutines.cancellation.CancellationException
 
 
 enum class RegistrationEvent(val label: String) {
@@ -90,12 +93,12 @@ sealed class RegistrationUiEvent {
         val message: String
     ) : RegistrationUiEvent()
 }
-
 @HiltViewModel
 class RegistrationScreenViewModel @Inject constructor(
     private val prepareWhatsappMessageUseCase: PrepareWhatsappMessageUseCase,
     private val userRepository: UserRepository,
-    private val repository: RegistrationRepository
+    private val repository: RegistrationRepository,
+    private val backup: RegistrationBackup
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegistrationUiState())
@@ -106,12 +109,14 @@ class RegistrationScreenViewModel @Inject constructor(
 
     private var phoneCheckJob: Job? = null
 
+    // Full record of an existing student, so an update doesn't lose fields like firstJoinedOn
+    private var existingStudent: Student? = null
+
     companion object {
         private const val PHONE_DEBOUNCE_MS = 600L
         private const val MIN_PHONE_DIGITS = 10
     }
 
-    // Direct state updates for form controls
     fun onPhotoChange(uri: Uri?) = update { it.copy(photoUri = uri) }
     fun onNameChange(v: String) = update { it.copy(name = v, errorMessage = null) }
     fun onAddressChange(v: String) = update { it.copy(address = v, errorMessage = null) }
@@ -119,14 +124,11 @@ class RegistrationScreenViewModel @Inject constructor(
     fun onOccupationChange(v: String) = update { it.copy(occupation = v) }
     fun onCategoryChange(v: StudentCategory) = update { it.copy(category = v) }
     fun onInterestLevelChange(v: InterestLevel) = update { it.copy(interestLevel = v) }
-
-    // inside RegistrationScreenViewModel (use your own StateFlow name if it differs)
-    fun onEventChange(event: RegistrationEvent) {
-        _uiState.update { it.copy(event = event) }
-    }
+    fun onEventChange(event: RegistrationEvent) = update { it.copy(event = event) }
 
     fun onPhoneChange(v: String) {
         phoneCheckJob?.cancel()
+        existingStudent = null
 
         update {
             it.copy(
@@ -146,8 +148,8 @@ class RegistrationScreenViewModel @Inject constructor(
 
             repository.fetchStudentByPhone(digits)
                 .onSuccess { existing ->
+                    existingStudent = existing
                     if (existing != null) {
-                        // Autofill state with existing student details
                         update {
                             it.copy(
                                 phoneCheckStatus = PhoneCheckStatus.EXISTING,
@@ -161,7 +163,6 @@ class RegistrationScreenViewModel @Inject constructor(
                             )
                         }
                     } else {
-                        // Mark as NEW without overriding what the user typed in other fields
                         update {
                             it.copy(
                                 phoneCheckStatus = PhoneCheckStatus.NEW,
@@ -188,20 +189,11 @@ class RegistrationScreenViewModel @Inject constructor(
             return
         }
         update { it.copy(dialogState = RegDialogState.SENDING_INVITE, errorMessage = null) }
-        // 1. Run business logic via UseCase
 
-
-        // 2. Emit UI event with the formatted message
         viewModelScope.launch {
-            val message = prepareWhatsappMessageUseCase(
-                uiState.value.phone,
-                 MessageType.WELCOME
-            )
+            val message = prepareWhatsappMessageUseCase(state.phone, MessageType.WELCOME)
             _uiEvent.send(
-                RegistrationUiEvent.LaunchWhatsApp(
-                    phoneNumber = state.phone,
-                    message = message
-                )
+                RegistrationUiEvent.LaunchWhatsApp(phoneNumber = state.phone, message = message)
             )
         }
     }
@@ -215,75 +207,88 @@ class RegistrationScreenViewModel @Inject constructor(
         }
     }
 
-    /** Called when the admin confirms WhatsApp message was sent & verified */
-    fun onVerifyAndSubmit() {
-        submitStudent(isWhatsappVerified = true)
-    }
+    fun onVerifyAndSubmit() = submitStudent(isWhatsappVerified = true)
 
-    /** Called when proceeding without WhatsApp verification (valid phone only) */
-    fun onNotVerifyAndSubmit() {
-        submitStudent(isWhatsappVerified = false)
-    }
+    fun onNotVerifyAndSubmit() = submitStudent(isWhatsappVerified = false)
 
-    /** Private core submit handler to keep logic in one place */
+    /** Room -> Firestore -> success -> Sheet backup via WorkManager */
     private fun submitStudent(isWhatsappVerified: Boolean) {
+        if (_uiState.value.isSubmitting) return   // blocks double taps
+        val state = _uiState.updateAndGet { it.copy(isSubmitting = true, errorMessage = null) }
+
         viewModelScope.launch {
-            // Set loading state and get the latest state snapshot safely
-            val currentState = _uiState.updateAndGet { it.copy(isSubmitting = true) }
-            val currentUserSummary = userRepository.getUserSummary().firstOrNull()
+            try {
+                val userSummary = userRepository.getUserSummary().firstOrNull()
+                val digits = state.phone.filter { it.isDigit() }
+                val isExisting = state.isExistingStudent
+                val now = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
 
+                val student: Student
+                val result: Result<String>
 
-            if (currentState.isExistingStudent) {
-                submitExistingStudentUpdate(
-                    state = currentState,
-                    isWhatsappVerified = isWhatsappVerified
-                )
-            } else {
-                val digits = currentState.phone.filter { it.isDigit() }
-                val newStudent = Student(
-                    name = currentState.name.trim().toCamelCase(),
-                    phone = digits,
-                    address = currentState.address.trim().toCamelCase(),
-                    education = currentState.education.trim().ifEmpty { null }?.toCamelCase(),
-                    occupation = currentState.occupation.trim().ifEmpty { null }?.toCamelCase(),
-                    category = currentState.category,
-                    registeredBy = currentUserSummary,
-                    interestLevel = currentState.interestLevel,
-                    firstJoinedOn = Timestamp.now(),
-                    status = StudentStatus.ACTIVE,
-                    joinedOn = Timestamp.now(),
-                    updatedAt = Timestamp.now(),
-                    isPhoneWhatsappVerified = isWhatsappVerified
-                )
-                submitNewStudentRegistration(newStudent)
-            }
-        }
-    }
+                if (isExisting) {
+                    val studentId = requireNotNull(state.existingStudentId) { "Student ID missing" }
+                    val old = requireNotNull(existingStudent) { "Student record missing" }
 
-    private suspend fun submitExistingStudentUpdate(state: RegistrationUiState, isWhatsappVerified : Boolean = false ) {
-        val studentId = state.existingStudentId ?: return
+                    student = old.copy(
+                        name = state.name.trim(),
+                        phone = digits,
+                        address = state.address.trim(),
+                        education = state.education.trim().ifEmpty { null },
+                        occupation = state.occupation.trim().ifEmpty { null },
+                        category = state.category,
+                        interestLevel = state.interestLevel,
+                        event = state.event.name,
+                        status = StudentStatus.ACTIVE,
+                        joinedOn = now,
+                        updatedAt = now,
+                        isPhoneWhatsappVerified = isWhatsappVerified,
+                        registeredBy = userSummary
+                    )
 
-        val currentUserSummary = userRepository.getUserSummary().firstOrNull()
+                    val updates = mapOf<String, Any?>(
+                        "name" to student.name,
+                        "address" to student.address,
+                        "education" to student.education,
+                        "occupation" to student.occupation,
+                        "category" to state.category.name,
+                        "interestLevel" to state.interestLevel.name,
+                        "event" to state.event.name,
+                        "status" to StudentStatus.ACTIVE.name,
+                        "inactiveReason" to null,
+                        "updatedAt" to now,
+                        "joinedOn" to now,
+                        "isPhoneWhatsappVerified" to isWhatsappVerified,
+                        "registeredBy" to userSummary
+                    )
 
-        // Clean map representation for document update
-        val updates = mapOf<String, Any?>(
-            "name" to state.name.trim(),
-            "address" to state.address.trim(),
-            "education" to state.education.trim().ifEmpty { null },
-            "occupation" to state.occupation.trim().ifEmpty { null },
-            "category" to state.category.name,
-            "interestLevel" to state.interestLevel.name,
-            "event" to state.event.name,
-            "status" to StudentStatus.ACTIVE.name,
-            "inactiveReason" to null,
-            "updatedAt" to Timestamp.now(),
-            "joinedOn" to Timestamp.now(),
-            "isPhoneWhatsappVerified" to isWhatsappVerified,
-            "registeredBy" to currentUserSummary
-        )
+                    backup.saveLocal(student, isWhatsappVerified, state.photoUri?.toString())
+                    result = repository.updateStudent(studentId, updates).map { studentId }
+                } else {
+                    student = Student(
+                        name = state.name.trim().toCamelCase(),
+                        phone = digits,
+                        address = state.address.trim().toCamelCase(),
+                        education = state.education.trim().ifEmpty { null }?.toCamelCase(),
+                        occupation = state.occupation.trim().ifEmpty { null }?.toCamelCase(),
+                        category = state.category,
+                        registeredBy = userSummary,
+                        interestLevel = state.interestLevel,
+                        event = state.event.name,
+                        firstJoinedOn = now,
+                        status = StudentStatus.ACTIVE,
+                        joinedOn = now,
+                        updatedAt = now,
+                        isPhoneWhatsappVerified = isWhatsappVerified
+                    )
 
-        repository.updateStudent(studentId, updates)
-            .onSuccess {
+                    backup.saveLocal(student, isWhatsappVerified, state.photoUri?.toString())
+                    result = repository.registerStudent(student)
+                }
+
+                val studentId = result.getOrThrow()
+                backup.enqueueSheetSync(digits, isExisting)
+
                 update {
                     it.copy(
                         dialogState = RegDialogState.SUCCESS,
@@ -291,41 +296,24 @@ class RegistrationScreenViewModel @Inject constructor(
                         isSubmitting = false
                     )
                 }
-            }
-            .onFailure { error ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val action = if (state.isExistingStudent) "Update" else "Registration"
                 update {
                     it.copy(
                         isSubmitting = false,
-                        errorMessage = "Update failed: ${error.localizedMessage}"
+                        dialogState = RegDialogState.NONE, // so the error is visible
+                        errorMessage = "$action failed: ${e.localizedMessage}"
                     )
                 }
             }
-    }
-
-    private suspend fun submitNewStudentRegistration(newStudent: Student) {
-
-        repository.registerStudent(newStudent)
-            .onSuccess { generatedId ->
-                update {
-                    it.copy(
-                        dialogState = RegDialogState.SUCCESS,
-                        registeredUserID = generatedId,
-                        isSubmitting = false
-                    )
-                }
-            }
-            .onFailure { error ->
-                update {
-                    it.copy(
-                        isSubmitting = false,
-                        errorMessage = "Registration failed: ${error.localizedMessage}"
-                    )
-                }
-            }
+        }
     }
 
     fun onRegisterAnother() {
         phoneCheckJob?.cancel()
+        existingStudent = null
         _uiState.update { RegistrationUiState() }
     }
 

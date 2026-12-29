@@ -8,6 +8,8 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 import androidx.core.net.toUri
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
 import com.harekrishna.otpClasses.data.sources.repos.ConfigRepository
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -33,12 +35,20 @@ fun Context.sendWhatsappMesssage(phone: String, message: String) {
 
 
 @HiltAndroidApp
-class MyApplication : Application() {
+class MyApplication : Application(), Configuration.Provider {
 
 
     init {
         instance = this
     }
+
+    // work manager setup
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
 
     @Inject
     lateinit var configRepository: ConfigRepository
